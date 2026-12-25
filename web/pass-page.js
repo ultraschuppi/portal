@@ -57,6 +57,12 @@ function stored() {
   const add = (game, root, name) => { if (isKey(root)) list.push({ game, root: root.toLowerCase(), name: name || '' }); };
   try { add('Breachline', get('breachline.root'), get('breachline.name')); } catch {}
   try { const f = JSON.parse(get('floe-rumble.identity') || 'null'); if (f) add('Floe Rumble', f.root_secret, f.card && f.card.name); } catch {}
+  // Players the pass replaced in Floe Rumble: an array of such identities as JSON strings.
+  try {
+    for (const one of JSON.parse(get('floe-rumble.identity.earlier') || '[]')) {
+      try { const f = typeof one === 'string' ? JSON.parse(one) : one; if (f) add(t('Floe Rumble, earlier', 'Floe Rumble, früher'), f.root_secret, f.card && f.card.name); } catch {}
+    }
+  } catch {}
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);

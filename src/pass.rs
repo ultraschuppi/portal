@@ -10,7 +10,7 @@
 //!   Missing while unknown (a rescue card carries no name): the game then keeps the name it
 //!   or its server knows, and writes it here.
 //!
-//! What a game does with it:
+//! What a game does with it (in full, with the scheme and a test vector: `docs/pass.md`):
 //! - At start, with a valid `pass.root` that is not the root of the game's own stored
 //!   identity (or with none stored): take it as if the player had entered that rescue card,
 //!   with `pass.name` as name.

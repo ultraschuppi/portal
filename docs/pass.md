@@ -74,7 +74,14 @@ becomes `Player`.
 4. **The name follows.** While the pass is the game's player: write `pass.name` when the
    player is renamed in the game, and at start rename the game's player when `pass.name`
    differs.
-5. **Without a pass nothing changes.** A game served on its own, without a portal, finds no
+5. **Keep the player's other devices.** One pass on a phone and on a PC is one player on two
+   devices. If the game's server knows devices (identity cards that list them), taking the
+   pass must add this device to the player's newest card, not issue a card with this device
+   alone: otherwise each device throws the other one out. A device that holds the root key
+   may always issue such a card.
+6. **Keep what the pass replaces.** If taking the pass replaces a player the game had stored,
+   keep the old one where the player can still get its rescue words.
+7. **Without a pass nothing changes.** A game served on its own, without a portal, finds no
    entries and behaves as before. A browser that holds only a device key and no root key
    leaves the pass alone.
 
