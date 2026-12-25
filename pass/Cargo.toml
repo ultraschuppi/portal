@@ -3,6 +3,8 @@ name = "pass"
 version = "0.1.0"
 edition = "2024"
 description = "What the portal's pass page computes in the browser: player id, crest and rescue words of a root key"
+license = "MIT"
+repository = "https://github.com/ultraschuppi/portal"
 publish = false
 
 [lib]

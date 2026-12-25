@@ -97,3 +97,17 @@ its user exactly those two `systemctl` commands for the units named in `games.to
   same address, and keep anything with a real sign-in on another one.
 - Restarting the portal closes the players' WebSockets.
 - The proxy speaks HTTP/1.1 to the games and carries one request per connection.
+
+## Contributing
+
+Issues and pull requests are welcome. A pull request should build with `./build.sh` and pass
+`cargo test --workspace`. If you change how the pass works, change `docs/pass.md` with it:
+games rely on that page.
+
+Found a security problem? Please report it privately through the repository's
+"Report a vulnerability" button instead of a public issue.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The rescue-card word list `pass/words.txt` is CC0. `pass/src/crest.rs`
+and `pass/src/rescue.rs` come from the author's games open-world-game and Floe Rumble.
