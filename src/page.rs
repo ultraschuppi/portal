@@ -4,6 +4,9 @@ use crate::{Config, Game};
 use std::time::Duration;
 use tokio::{net::TcpStream, time::timeout};
 
+/// Where the portal's source lives; the front page links to it.
+const SOURCE: &str = "https://github.com/ultraschuppi/portal";
+
 fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
@@ -79,6 +82,8 @@ if (document.documentElement.lang === 'de') document.title = {title_de};
   a.pass {{ float: right; margin-top: .5rem; padding: .3rem .8rem; border: 1px solid #263445; border-radius: 2rem;
     color: #9cc4ee; text-decoration: none; font-size: .95rem; }}
   a.pass:hover, a.pass:focus-visible {{ border-color: #9cc4ee; outline: none; }}
+  footer {{ margin-top: 2.5rem; color: #6f7d8d; font-size: .85rem; }}
+  footer a {{ color: #9aa7b6; }}
 </style>
 </head>
 <body>
@@ -118,11 +123,13 @@ pub async fn front(cfg: &Config) -> String {
     // The pass link names the player when this browser has a pass (see pass.rs).
     let body = format!(
         "<a class=\"pass\" id=\"pass\" href=\"/pass/\">{}</a>\n<h1>{}</h1>\n<p class=\"sub\">{}</p>\n<ul>\n{cards}</ul>\n\
+         <footer>{} <a href=\"{SOURCE}\" rel=\"noopener\">portal</a></footer>\n\
          <script>try {{ const n = localStorage.getItem('pass.name'); if (localStorage.getItem('pass.root') && n) \
          document.getElementById('pass').textContent = n; }} catch {{}}</script>",
         both("Your pass", "Dein Pass"),
         both(&cfg.title, cfg.title_de.as_deref().unwrap_or("")),
         both("Pick a game.", "Such dir ein Spiel aus."),
+        both("Open source, made with", "Open Source, läuft mit"),
     );
     shell(cfg, &head, &body)
 }
