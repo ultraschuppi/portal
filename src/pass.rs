@@ -21,9 +21,8 @@
 //!   (the game writes `pass.name` on rename and reads it at start).
 //! - Without the entries (a game served on its own) nothing changes.
 //!
-//! The portal only serves the page; the keys never leave the browser. The maths (crest,
-//! rescue words) is the `pass` crate, compiled to WebAssembly by `build.sh`.
-
+//! The portal serves the page and never sees a key. The maths (crest, rescue words, QR
+//! code) is the `pass` crate, compiled to WebAssembly by `build.sh`.
 //!
 //! # From one device to another
 //!

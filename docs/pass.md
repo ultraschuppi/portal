@@ -43,10 +43,10 @@ For the root key `07` repeated 32 times:
 
 The crate `pass/` in this repository is the reference: `player_id`, `rescue::rescue_words`,
 `rescue::secret_from_words`, `rescue::rescue_qr_text`, `rescue::secret_from_qr`,
-`crest::Crest::of` and `crest::crest_pixels` (RGBA pixels of a crest). It depends only on
-`ed25519-dalek` and `blake3` and builds for the browser (`wasm32-unknown-unknown`); a Rust
-game can use it as a library, any other game can port the few functions and check them
-against the test vector.
+`crest::Crest::of` and `crest::crest_pixels` (RGBA pixels of a crest). The identity needs only
+`ed25519-dalek` and `blake3` (the crate also pulls in `qrcode`, for the pass page's hand-over
+code) and builds for the browser (`wasm32-unknown-unknown`); a Rust game can use it as a
+library, any other game can port the few functions and check them against the test vector.
 
 ## The two storage entries
 
@@ -85,8 +85,11 @@ becomes `Player`.
    entries and behaves as before. A browser that holds only a device key and no root key
    leaves the pass alone.
 
-A game should not hide its own rescue-card screen: the pass page and the game show the same
-words, and a player may meet the game first. A link to `/pass/` next to it is welcome.
+A game should keep showing the player's rescue words: the pass page and the game show the
+same words, and a player may meet the game first. A link to `/pass/` next to them is welcome.
+*Entering* a rescue card in the game is different once there is a pass: by rule 1 the pass
+would replace that player again at the next start. So while `pass.root` is set, hide that
+input or send the player to the pass page, where taking a card changes the pass itself.
 
 ```js
 // Rule 1 and 2, in the game's start-up code.
@@ -108,13 +111,18 @@ if (!mine) {
 ## What the pass page does
 
 `/pass/` on the portal shows the pass (crest, name, id, rescue words on request), makes a new
-one, takes one from 24 words or a QR text, renames it and removes it from the device. It also
-lists players that games stored in this browser before they knew the pass, so the player can
-pick one of them instead of starting over. The page only reads and writes the browser's
-storage; the one thing it ever sends is the encrypted hand-over described below.
+one, takes one from 24 words or a QR text, renames it and removes it from the device, and it
+carries the pass to another device (next section). It also lists the other players found in
+this browser, so the player can make one of them the pass instead of starting over: the
+players games stored before they knew the pass, and the ones a game kept under rule 6. The
+page only reads and writes the browser's storage; the one thing it ever sends is the
+encrypted hand-over described below.
 
-To have your game's earlier players listed there, add its storage format to `stored()` in
-`web/pass-page.js`.
+To have your game's players listed there, add its storage format to `stored()` in
+`web/pass-page.js`: the entry that holds the game's current player and, for rule 6, the one
+that holds the players it replaced. So far it reads Breachline (`breachline.root`,
+`breachline.name`, `breachline.earlier`), Floe Rumble (`floe-rumble.identity`,
+`floe-rumble.identity.earlier`) and open-world-game (keys ending in `identity.toml`).
 
 ## From one device to another
 
@@ -145,7 +153,9 @@ on this device".
   as trusted as the others: a script injected into one game's page could take the players'
   keys. Do not put a game you do not trust behind the same address.
 - The rescue words are the key. Whoever has them is that player, on every game.
-- The pass lives in one browser on one device. On another device the player enters the rescue
-  words once, on the pass page, instead of once per game.
+- The pass lives in one browser on one device. For another device the player brings it over
+  once, on the pass page, by QR code or by the rescue words, instead of once per game.
+- Giving the pass to a device makes whoever holds that device the player. The pass page asks
+  before it gives, and shows the same six digits on both devices.
 - Moving a game to another address (another port counts) leaves the pass behind, because the
   browser keeps storage per address.
