@@ -110,11 +110,34 @@ if (!mine) {
 `/pass/` on the portal shows the pass (crest, name, id, rescue words on request), makes a new
 one, takes one from 24 words or a QR text, renames it and removes it from the device. It also
 lists players that games stored in this browser before they knew the pass, so the player can
-pick one of them instead of starting over. Nothing is sent anywhere: the page only reads and
-writes the browser's storage, and the portal only serves the page.
+pick one of them instead of starting over. The page only reads and writes the browser's
+storage; the one thing it ever sends is the encrypted hand-over described below.
 
 To have your game's earlier players listed there, add its storage format to `stored()` in
 `web/pass-page.js`.
+
+## From one device to another
+
+The rescue words always work. The page also hands the pass over without typing; games have
+nothing to do for it, the pass simply appears in `pass.root` on the other device.
+
+1. The device without a pass shows a QR code. It is a link to the pass page,
+   `/pass/#give=<id>.<key>`: `<id>` is a random channel id (32 hex digits), `<key>` a fresh
+   ECDH P-256 public key of that browser (raw, base64url).
+2. The device with the pass opens the link (its camera does), shows whose pass it would give,
+   and asks. Both devices show the same six digits, taken from SHA-256 of that public key.
+3. On yes it makes a key pair of its own, derives an AES-256-GCM key (ECDH, then HKDF-SHA-256
+   with the channel id as salt and the info `portal pass hand-over 1`), encrypts
+   `{"root": …, "name": …}` and leaves `its public key ‖ 12-byte nonce ‖ ciphertext` (base64url)
+   with `PUT /pass/hand/<id>`.
+4. The first device asks `GET /pass/hand/<id>` every two seconds, decrypts and stores the pass.
+
+The portal keeps a message in memory for five minutes and gives it out once. It sees the
+channel id and the ciphertext; the receiving key travels in the link's fragment, which browsers
+do not send, so the portal cannot read the pass. Someone who photographs the code can at most
+put a pass of their own on your new device; they get nothing from yours. The link has to open
+in the browser that holds the pass: a phone whose camera opens another browser shows "no pass
+on this device".
 
 ## What to know about security
 

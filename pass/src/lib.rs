@@ -83,6 +83,16 @@ pub fn pass_import(text: &str) -> String {
     }
 }
 
+/// A QR code of `text`: one byte per module (1 dark, 0 light), row by row; the code is as
+/// wide as the square root of the length. Empty if the text does not fit.
+#[wasm_bindgen]
+pub fn pass_qr(text: &str) -> Vec<u8> {
+    match qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M) {
+        Ok(code) => code.to_colors().into_iter().map(|c| u8::from(c == qrcode::Color::Dark)).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 /// A player name as the games show it: trimmed, no control characters, runs of whitespace
 /// collapsed, at most [`MAX_NAME_CHARS`] characters; an empty name becomes "Player".
 #[wasm_bindgen]
@@ -119,6 +129,14 @@ mod tests {
         assert_eq!(pass_import(&rescue::rescue_qr_text(&secret(ROOT).unwrap())), ROOT);
         assert_eq!(pass_import("eins zwei drei"), "!count 3");
         assert!(pass_import(&words.replacen(words.split(' ').next().unwrap(), "qqqq", 1)).starts_with('!'));
+    }
+
+    #[test]
+    fn qr_is_a_square() {
+        let modules = pass_qr("https://pi.example.ts.net:8443/pass/#give=0123456789abcdef0123456789abcdef.BExampleKey");
+        let width = (modules.len() as f64).sqrt() as usize;
+        assert!(width >= 21 && width * width == modules.len());
+        assert!(modules.iter().all(|m| *m <= 1) && modules.contains(&1) && modules.contains(&0));
     }
 
     #[test]

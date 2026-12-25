@@ -41,6 +41,10 @@
   ol.words { margin: .6rem 0; padding: .8rem .8rem .8rem 2.4rem; columns: 3; background: #0c1118;
     border: 1px solid #3a4656; border-radius: .6rem; font-variant-numeric: tabular-nums; }
   ol.words li { break-inside: avoid; }
+  canvas.qr { display: block; width: 100%; max-width: 20rem; height: auto; margin: .8rem auto; border-radius: .6rem;
+    image-rendering: pixelated; }
+  p.code { font-size: 1.7rem; font-weight: 600; letter-spacing: .12em; text-align: center; margin: .4rem 0;
+    font-variant-numeric: tabular-nums; }
   footer { margin-top: 2rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   a { color: #9cc4ee; }
 </style>
@@ -50,6 +54,20 @@
   <h1 id="title"></h1>
   <p class="note" id="lead"></p>
   <p class="bad" id="broken" hidden></p>
+
+  <!-- Opened by scanning another device's code: give the pass to it -->
+  <section id="give" hidden>
+    <h2 id="give-title"></h2>
+    <div class="card" id="give-card">
+      <canvas class="crest" id="give-crest" width="128" height="128"></canvas>
+      <div class="text"><b id="give-name"></b><small id="give-id"></small></div>
+    </div>
+    <p id="give-ask"></p>
+    <p class="code" id="give-code"></p>
+    <p class="note" id="give-warn"></p>
+    <div class="line"><button id="give-go"></button><button class="plain" id="give-no"></button></div>
+    <p class="bad" id="give-msg"></p>
+  </section>
 
   <!-- A pass is on this device -->
   <section id="have" hidden>
@@ -62,6 +80,8 @@
     <p class="note" id="words-note"></p>
     <button class="plain" id="words-show"></button>
     <ol class="words" id="words" hidden></ol>
+    <h2 id="carry-title"></h2>
+    <p class="note" id="carry-note"></p>
     <div id="others-have" hidden>
       <h2 id="others-have-title"></h2>
       <p class="note" id="others-have-note"></p>
@@ -76,6 +96,16 @@
       <p class="note" id="found-note"></p>
       <div id="found-list"></div>
     </div>
+    <h2 id="get-title"></h2>
+    <p class="note" id="get-note"></p>
+    <button id="get-go"></button>
+    <div id="get-box" hidden>
+      <canvas class="qr" id="get-qr"></canvas>
+      <p class="code" id="get-code"></p>
+      <p class="note" id="get-wait"></p>
+      <div class="line"><button class="plain" id="get-copy"></button><button class="quiet" id="get-stop"></button></div>
+    </div>
+    <p class="bad" id="get-msg"></p>
     <h2 id="import-title"></h2>
     <p class="note" id="import-note"></p>
     <textarea id="import-text" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>

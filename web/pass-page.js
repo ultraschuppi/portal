@@ -6,7 +6,7 @@
 // A game that knows the pass uses this player instead of one of its own. Nothing leaves the
 // browser: the page only reads and writes that storage.
 
-import init, { pass_id, pass_words, pass_crest, pass_import, pass_name } from './pass.js';
+import init, { pass_id, pass_words, pass_crest, pass_import, pass_name, pass_qr } from './pass.js';
 
 const ROOT = 'pass.root', NAME = 'pass.name';
 const de = (navigator.language || 'en').toLowerCase().startsWith('de');
@@ -27,8 +27,23 @@ $('words-note').textContent = t(
   'Diese 24 Wörter sind dein Pass. Mit ihnen bist du auf einem anderen Gerät derselbe Spieler, und jeder andere, der sie hat, auch: schreib sie auf und zeig sie niemandem.');
 $('found-title').textContent = t('Players in this browser', 'Spieler in diesem Browser');
 $('found-note').textContent = t('You have played here before. Take one of these as your pass:', 'Du hast hier schon gespielt. Nimm einen davon als Pass:');
-$('import-title').textContent = t('Bring your pass from another device', 'Pass von einem anderen Gerät holen');
-$('import-note').textContent = t('Type the 24 rescue words, or paste the text of the rescue card\u2019s QR code.', 'Tippe die 24 Rettungswörter ein oder füge den Text aus dem QR-Code der Rettungskarte ein.');
+$('import-title').textContent = t('Or type the rescue words', 'Oder die Rettungswörter eintippen');
+$('get-title').textContent = t('Bring your pass from another device', 'Pass von einem anderen Gerät holen');
+$('get-note').textContent = t('Is your pass on your phone or another computer? Show a code here and scan it there.', 'Liegt dein Pass schon auf dem Handy oder einem anderen Rechner? Zeig hier einen Code und scanne ihn dort.');
+$('get-go').textContent = t('Show the code', 'Code zeigen');
+$('get-copy').textContent = t('Copy as a link', 'Als Link kopieren');
+$('get-stop').textContent = t('Cancel', 'Abbrechen');
+$('carry-title').textContent = t('On another device', 'Auf einem anderen Gerät');
+$('carry-note').textContent = t(
+  'Open this page on the other device and choose \u201cBring your pass from another device\u201d. Then scan the code it shows with this device\u2019s camera.',
+  'Öffne diese Seite auf dem anderen Gerät und wähle „Pass von einem anderen Gerät holen“. Scanne dann den Code, den es zeigt, mit der Kamera dieses Geräts.');
+$('give-title').textContent = t('Give your pass to another device', 'Deinen Pass an ein anderes Gerät geben');
+$('give-go').textContent = t('Give the pass', 'Pass geben');
+$('give-no').textContent = t('Cancel', 'Abbrechen');
+$('give-warn').textContent = t(
+  'Only do this if you are holding both devices yourself. Whoever receives the pass is you in every game.',
+  'Mach das nur, wenn du beide Geräte selbst in der Hand hast. Wer den Pass bekommt, ist du in jedem Spiel.');
+$('import-note').textContent = t('The 24 words, or the text of the rescue card\u2019s QR code.', 'Die 24 Wörter oder der Text aus dem QR-Code der Rettungskarte.');
 $('import-go').textContent = t('Take this pass', 'Diesen Pass nehmen');
 $('new-title').textContent = t('Or start as a new player', 'Oder als neuer Spieler anfangen');
 $('new-name').placeholder = t('Your name', 'Dein Name');
@@ -132,7 +147,8 @@ function take(player) {
 function draw() {
   const root = (get(ROOT) || '').toLowerCase();
   const have = isKey(root) && pass_id(root);
-  $('have').hidden = !have; $('none').hidden = !!have; $('forget').hidden = !have;
+  if (have) stopGetting();
+  $('have').hidden = !have || giving; $('none').hidden = !!have || giving; $('forget').hidden = !have || giving;
   $('words').hidden = true; $('words-show').textContent = t('Show the 24 words', 'Die 24 Wörter zeigen');
   if (have) {
     const name = (get(NAME) || '').trim() ? pass_name(get(NAME)) : '';
@@ -186,12 +202,149 @@ $('forget').onclick = () => {
   if (!confirm(t('Remove the pass from this device? Without the rescue words it cannot be brought back.', 'Den Pass von diesem Gerät entfernen? Ohne die Rettungswörter lässt er sich nicht zurückholen.'))) return;
   localStorage.removeItem(ROOT); localStorage.removeItem(NAME); draw();
 };
+// --- From one device to another ---------------------------------------------------------
+// The device without a pass shows a link as QR code: this page, and after the # a random
+// channel id and a fresh public key. The device with the pass opens it, encrypts the pass
+// for that key and leaves it at the portal under the id; this device fetches it once.
+// The portal sees neither the key (it stays in the #) nor the pass.
+
+const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
+const curve = { name: 'ECDH', namedCurve: 'P-256' };
+
+/// Six digits both devices show for the same key: a look tells that they talk to each other.
+async function checkCode(publicKey) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', publicKey));
+  const n = ((h[0] << 16 | h[1] << 8 | h[2]) % 1000000).toString().padStart(6, '0');
+  return n.slice(0, 3) + ' ' + n.slice(3);
+}
+
+/// The key both sides derive from their own private and the other's public key.
+async function sharedKey(mine, theirs, id) {
+  const other = await crypto.subtle.importKey('raw', theirs, curve, false, []);
+  const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: other }, mine, 256);
+  const base = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode(id), info: new TextEncoder().encode('portal pass hand-over 1') },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+let getting = null;   // { id, timer } while this device shows a code
+let giving = null;    // { id, key } while this device was asked to give its pass
+
+function stopGetting() {
+  if (!getting) return;
+  clearInterval(getting.timer); getting = null;
+  $('get-box').hidden = true; $('get-go').hidden = false;
+}
+
+function drawQr(canvas, text) {
+  const modules = pass_qr(text), n = Math.round(Math.sqrt(modules.length)), quiet = 4, scale = 6;
+  canvas.width = canvas.height = (n + 2 * quiet) * scale;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = '#000';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (modules[y * n + x]) g.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+  return n > 0;
+}
+
+$('get-go').onclick = async () => {
+  $('get-msg').textContent = '';
+  try {
+    const pair = await crypto.subtle.generateKey(curve, false, ['deriveBits']);
+    const mine = await crypto.subtle.exportKey('raw', pair.publicKey);
+    const id = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const link = location.origin + location.pathname + '#give=' + id + '.' + b64(mine);
+    if (!drawQr($('get-qr'), link)) throw new Error('qr');
+    $('get-code').textContent = await checkCode(mine);
+    $('get-wait').textContent = t('Scan this with the device that has your pass and check that it shows the same number. The code works for five minutes.', 'Scanne das mit dem Gerät, auf dem dein Pass liegt, und prüfe, dass es dieselbe Zahl zeigt. Der Code gilt fünf Minuten.');
+    $('get-copy').onclick = async () => { try { await navigator.clipboard.writeText(link); $('get-copy').textContent = t('Copied', 'Kopiert'); } catch {} };
+    $('get-copy').textContent = t('Copy as a link', 'Als Link kopieren');
+    $('get-box').hidden = false; $('get-go').hidden = true;
+    const started = Date.now();
+    const timer = setInterval(async () => {
+      if (!getting || getting.id !== id) return;
+      if (Date.now() - started > 5 * 60 * 1000) { stopGetting(); $('get-msg').textContent = t('The code has run out. Show a new one.', 'Der Code ist abgelaufen. Zeig einen neuen.'); return; }
+      let r; try { r = await fetch('hand/' + id, { cache: 'no-store' }); } catch { return; }
+      if (r.status !== 200 || !getting || getting.id !== id) return;
+      const raw = unb64((await r.text()).trim());
+      stopGetting();
+      try {
+        const key = await sharedKey(pair.privateKey, raw.slice(0, 65), id);
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(65, 77) }, key, raw.slice(77));
+        const pass = JSON.parse(new TextDecoder().decode(plain));
+        if (!isKey(pass.root) || !pass_id(pass.root)) throw new Error('pass');
+        setPass(pass.root, pass.name);
+      } catch { $('get-msg').textContent = t('What arrived was not a pass. Show a new code and try again.', 'Was ankam, war kein Pass. Zeig einen neuen Code und versuch es noch einmal.'); }
+    }, 2000);
+    getting = { id, timer };
+  } catch { $('get-msg').textContent = t('This browser cannot do that. Type the rescue words instead.', 'Dieser Browser kann das nicht. Tippe stattdessen die Rettungswörter ein.'); }
+};
+$('get-stop').onclick = stopGetting;
+
+/// The page was opened from another device's code: ask before giving the pass.
+async function askToGive() {
+  const m = /^#give=([0-9a-f]{32})\.([A-Za-z0-9_-]{80,100})$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  const root = (get(ROOT) || '').toLowerCase();
+  $('give').hidden = false;
+  $('give-msg').textContent = '';
+  for (const id of ['give-card', 'give-ask', 'give-code', 'give-warn', 'give-go']) $(id).hidden = false;
+  $('give-no').textContent = t('Cancel', 'Abbrechen');
+  if (!(isKey(root) && pass_id(root))) {
+    for (const id of ['give-card', 'give-ask', 'give-code', 'give-warn', 'give-go']) $(id).hidden = true;
+    $('give-msg').textContent = t('There is no pass on this device to give. Scan the code with the device that has your pass.', 'Auf diesem Gerät liegt kein Pass, den du geben könntest. Scanne den Code mit dem Gerät, auf dem dein Pass liegt.');
+    $('give-no').textContent = t('Close', 'Schließen');
+    giving = { id: m[1] }; draw(); return;
+  }
+  const key = unb64(m[2]);
+  giving = { id: m[1], key };
+  crest($('give-crest'), root);
+  $('give-name').textContent = (get(NAME) || '').trim() ? pass_name(get(NAME)) : t('(no name yet)', '(noch kein Name)');
+  $('give-id').textContent = shortId(root);
+  $('give-ask').textContent = t('Another device asks for this pass. Does it show this number?', 'Ein anderes Gerät fragt nach diesem Pass. Zeigt es diese Zahl?');
+  $('give-code').textContent = await checkCode(key);
+  draw();
+}
+
+function doneGiving(text) {
+  giving = null;
+  $('give').hidden = true;
+  draw();
+  if (text) $('lead').textContent = text;
+}
+$('give-no').onclick = () => doneGiving('');
+$('give-go').onclick = async () => {
+  const { id, key } = giving;
+  $('give-go').disabled = true;
+  try {
+    const pair = await crypto.subtle.generateKey(curve, false, ['deriveBits']);
+    const mine = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+    const secret = await sharedKey(pair.privateKey, key, id);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plain = new TextEncoder().encode(JSON.stringify({ root: get(ROOT).toLowerCase(), name: (get(NAME) || '').trim() }));
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, secret, plain));
+    const all = new Uint8Array(mine.length + iv.length + sealed.length);
+    all.set(mine); all.set(iv, mine.length); all.set(sealed, mine.length + iv.length);
+    const r = await fetch('hand/' + id, { method: 'PUT', body: b64(all) });
+    if (!r.ok) throw new Error(String(r.status));
+    doneGiving(t('Given. The other device has your pass in a moment.', 'Gegeben. Das andere Gerät hat deinen Pass gleich.'));
+  } catch {
+    $('give-msg').textContent = t('That did not work. Show a new code on the other device and scan again.', 'Das hat nicht geklappt. Zeig auf dem anderen Gerät einen neuen Code und scanne noch einmal.');
+  }
+  $('give-go').disabled = false;
+};
+addEventListener('hashchange', askToGive);
+
 // Another tab or a game changed the pass.
 addEventListener('storage', e => { if (!e.key || e.key === ROOT || e.key === NAME) draw(); });
 
 try {
   await init();
   draw();
+  await askToGive();
 } catch (e) {
   $('broken').hidden = false;
   $('broken').textContent = t('This browser could not load the pass page.', 'Dieser Browser konnte die Pass-Seite nicht laden.');

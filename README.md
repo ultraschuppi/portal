@@ -13,7 +13,8 @@ you:
   in a config file, which is read again whenever it changes.
 - **A switch page** (`/admin/`) to turn the games' systemd services on and off from a phone.
 - **A pass** (`/pass/`): one player identity for all games, kept in the browser, with a crest
-  and 24 rescue words. See [docs/pass.md](docs/pass.md) for how a game takes part.
+  and 24 rescue words; a QR code carries it from one device to the next. See
+  [docs/pass.md](docs/pass.md) for how a game takes part.
 
 Pages are in English; a browser set to German gets German. It is one static binary of about
 1 MB with no database.

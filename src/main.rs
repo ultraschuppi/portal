@@ -137,6 +137,8 @@ pub struct App {
     /// Open WebSockets per backend: the players the switch page shows.
     live: Mutex<HashMap<String, usize>>,
     pub logins: tokio::sync::Mutex<admin::Throttle>,
+    /// Passes on their way from one device to another, encrypted (see pass.rs).
+    pub hand: Mutex<pass::Hand>,
 }
 
 type Shared = Arc<App>;
@@ -289,14 +291,11 @@ async fn serve(mut client: TcpStream, shared: Shared) -> io::Result<()> {
     if path == "/pass" {
         return reply(&mut client, "308 Permanent Redirect", "Location: /pass/\r\n", "", head_only).await;
     }
-    if let Some(sub) = path.strip_prefix("/pass").filter(|s| s.starts_with('/')) {
-        return pass::handle(&mut client, method, sub).await;
-    }
     if path == "/admin" {
         return reply(&mut client, "308 Permanent Redirect", "Location: /admin/\r\n", "", head_only).await;
     }
-    if path.starts_with("/admin/") {
-        // The switch page is the portal's own: its few requests are read whole.
+    if path.starts_with("/admin/") || path.starts_with("/pass/") {
+        // The portal's own pages: their few requests are read whole.
         let want = header(head, "content-length").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
         if want > admin::MAX_BODY {
             return reply(&mut client, "413 Payload Too Large", "", "", false).await;
@@ -310,6 +309,9 @@ async fn serve(mut client: TcpStream, shared: Shared) -> io::Result<()> {
         }
         body.truncate(want);
         let (method, path) = (method.to_string(), path.to_string());
+        if let Some(sub) = path.strip_prefix("/pass") {
+            return pass::handle(&mut client, &shared, &method, sub, &body).await;
+        }
         return admin::handle(&mut client, &shared, &cfg, &method, &path["/admin".len()..], &head, &body).await;
     }
 
@@ -429,6 +431,7 @@ async fn main() {
         cfg: RwLock::new(Arc::new(cfg)),
         live: Mutex::new(HashMap::new()),
         logins: tokio::sync::Mutex::new(admin::Throttle::default()),
+        hand: Mutex::new(pass::Hand::default()),
     });
     tokio::spawn(watch(path, shared.clone()));
     loop {

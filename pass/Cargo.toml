@@ -13,4 +13,5 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 blake3 = "1.8"
 ed25519-dalek = "3"
+qrcode = { version = "0.14", default-features = false }
 wasm-bindgen = "=0.2.130"
