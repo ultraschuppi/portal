@@ -2,6 +2,9 @@
 
 listen = "127.0.0.1:8790"
 title = "Games"
+# Folder for the switch page's password hash and sign-ins (default /var/lib/portal).
+# Set the password on the server: sudo -u portal /opt/portal/portal set-password
+# data = "/var/lib/portal"
 
 # A game behind the portal: https://<host>:8443/shooter/ goes to the backend, prefix removed.
 # The game has to use relative addresses (pkg/client.js, not /pkg/client.js).
@@ -12,6 +15,9 @@ de = "Zwei Teams, ein Ziel."
 path = "shooter"
 backend = "127.0.0.1:8780"
 color = "#ff6a3c"
+# Its systemd unit: with this line the switch page at /admin/ can turn the game on and off.
+# After adding one, run deploy/install.sh again (it writes the sudoers lines for it).
+service = "shooter"
 
 # A game that builds addresses below / itself: whatever no other game claims goes to it
 # (fallback). It was reachable at /#<key> before the portal: those links still open it

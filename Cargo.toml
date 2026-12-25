@@ -7,7 +7,11 @@ publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }
+argon2 = "0.5"
+password-hash = { version = "0.5", features = ["getrandom"] }
+rpassword = "7"
+sha2 = "0.10"
 toml = "0.8"
 
 [profile.release]
