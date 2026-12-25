@@ -80,15 +80,22 @@ function stored() {
       try { const f = typeof one === 'string' ? JSON.parse(one) : one; if (f) add(t('Floe Rumble, earlier', 'Floe Rumble, früher'), f.root_secret, f.card && f.card.name); } catch {}
     }
   } catch {}
+  // open-world-game keeps its player as `<dir>/identity.toml` and the players the pass
+  // replaced next to it as `<dir>/identity.earlier`: a list of {root, name}.
+  const earlier = new Set(['owg/identity.earlier']);
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key || !key.endsWith('identity.toml')) continue;
+      earlier.add(key.replace(/toml$/, 'earlier'));
       const text = get(key) || '';
       const root = /^\s*root_secret\s*=\s*"([0-9a-fA-F]{64})"/m.exec(text);
       if (root) add('Open World Game', root[1], cardName(text));
     }
   } catch {}
+  for (const key of earlier) {
+    try { for (const p of JSON.parse(get(key) || '[]')) if (p) add(t('Open World Game, earlier', 'Open World Game, früher'), p.root, p.name); } catch {}
+  }
   return list;
 }
 

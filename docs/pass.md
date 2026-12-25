@@ -122,7 +122,7 @@ To have your game's players listed there, add its storage format to `stored()` i
 `web/pass-page.js`: the entry that holds the game's current player and, for rule 6, the one
 that holds the players it replaced. So far it reads Breachline (`breachline.root`,
 `breachline.name`, `breachline.earlier`), Floe Rumble (`floe-rumble.identity`,
-`floe-rumble.identity.earlier`) and open-world-game (keys ending in `identity.toml`).
+`floe-rumble.identity.earlier`) and open-world-game (keys ending in `identity.toml`, and `identity.earlier` next to them).
 
 ## From one device to another
 
