@@ -1,0 +1,34 @@
+# portal: every [[game]] is a card on the front page. The file is read again when it changes.
+
+listen = "127.0.0.1:8790"
+title = "Games"
+
+# A game behind the portal: https://<host>:8443/shooter/ goes to the backend, prefix removed.
+# The game has to use relative addresses (pkg/client.js, not /pkg/client.js).
+[[game]]
+name = "Shooter"
+en = "Two teams, one objective."
+de = "Zwei Teams, ein Ziel."
+path = "shooter"
+backend = "127.0.0.1:8780"
+color = "#ff6a3c"
+
+# A game that builds addresses below / itself: whatever no other game claims goes to it
+# (fallback). It was reachable at /#<key> before the portal: those links still open it
+# (hash_links). At most one game can have each.
+[[game]]
+name = "World"
+en = "An open world for friends."
+de = "Eine offene Welt für Freunde."
+path = "world"
+backend = "127.0.0.1:27350"
+fallback = true
+hash_links = true
+color = "#f58c33"
+
+# A game at another address is only listed.
+[[game]]
+name = "Elsewhere"
+en = "Lives on a port of its own."
+de = "Hat einen eigenen Port."
+url = "https://pi.example.ts.net:10000/"
