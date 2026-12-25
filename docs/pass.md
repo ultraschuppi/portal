@@ -1,0 +1,121 @@
+# The pass: one player for every game
+
+Games behind one portal live at one web address, so their pages share one `localStorage`.
+The pass uses that: the player's identity is stored there once, and every game that knows the
+pass uses it instead of an identity of its own. The player has the same id, the same crest
+and the same rescue words everywhere, and needs no account, no password and no server that
+knows them.
+
+This page is for people who write a game and want it to take part.
+
+## The identity
+
+The scheme comes from open-world-game. A game has to compute exactly the same values, or its
+players will not be recognised elsewhere.
+
+| Thing | Definition |
+|---|---|
+| Root key | An Ed25519 secret key: 32 random bytes (the seed). It *is* the player. |
+| Player id | The first 128 bits of `BLAKE3(public key)`, read as a big-endian number; written as 32 hex digits. |
+| Crest | A picture computed from the id: outline `id[0] % 16`, colour pair `id[1] % 32`, symbol `id[2] % 32` (bytes of the big-endian id). The drawing is `pass/src/crest.rs`. |
+| Rescue words | The root key as 24 words: the 32 key bytes followed by one checksum byte (`BLAKE3(key)[0]`), cut into 24 groups of 11 bits, most significant bit first; each group is an index into the 2048-word list `pass/words.txt`. |
+| Rescue QR text | `OWG-RETTUNG:` followed by the same 33 bytes as upper-case hex. |
+
+The word list is German (4 to 8 letters, no umlauts, no two words with the same first four
+letters); it is part of the format and the same in every language. When reading words, accept
+upper case, umlauts typed as such, commas and line breaks, ignore numbers, and let the first
+four letters of a word stand for it.
+
+How a game proves to its server that a player holds the key (device keys, signed identity
+cards, join challenges) is the game's own business and not part of the pass. A game may sign
+with the root key directly or, like open-world-game, let the root key sign a card that lists
+per-device keys.
+
+### Test vector
+
+For the root key `07` repeated 32 times:
+
+- player id `0871f3aabc26e4582c508af5c03884e6`
+- rescue words `anker fabrik samba backen klauen lerche brett trio anker fabrik samba backen
+  klauen lerche brett trio anker fabrik samba backen klauen lerche brett zitrone`
+
+### Reference code
+
+The crate `pass/` in this repository is the reference: `player_id`, `rescue::rescue_words`,
+`rescue::secret_from_words`, `rescue::rescue_qr_text`, `rescue::secret_from_qr`,
+`crest::Crest::of` and `crest::crest_pixels` (RGBA pixels of a crest). It depends only on
+`ed25519-dalek` and `blake3` and builds for the browser (`wasm32-unknown-unknown`); a Rust
+game can use it as a library, any other game can port the few functions and check them
+against the test vector.
+
+## The two storage entries
+
+| Key | Value |
+|---|---|
+| `pass.root` | The root key as 64 lower-case hex digits. |
+| `pass.name` | The player's name. Missing while it is unknown: a rescue card carries no name. |
+
+Names are cleaned the same way everywhere (`pass_name` in `pass/src/lib.rs`): whitespace
+trimmed and collapsed, control characters removed, at most 16 characters, and an empty name
+becomes `Player`.
+
+## What a game does
+
+1. **At start, take the pass.** If `pass.root` holds a valid key and it is not the root key
+   of the identity the game has stored (or the game has none stored), use it: the same thing
+   the game does when a player types in a rescue card. Use `pass.name` as the name. If
+   `pass.name` is missing, keep the name the game or its server knows for this player and
+   write it to `pass.name`.
+2. **A new player makes the pass.** When the game creates a brand-new player and there is no
+   `pass.root`, write both entries.
+3. **Never replace the pass.** Apart from rule 2 a game does not write `pass.root`. Which of
+   several existing players becomes the pass is the player's decision, taken on the portal's
+   pass page.
+4. **The name follows.** While the pass is the game's player: write `pass.name` when the
+   player is renamed in the game, and at start rename the game's player when `pass.name`
+   differs.
+5. **Without a pass nothing changes.** A game served on its own, without a portal, finds no
+   entries and behaves as before. A browser that holds only a device key and no root key
+   leaves the pass alone.
+
+A game should not hide its own rescue-card screen: the pass page and the game show the same
+words, and a player may meet the game first. A link to `/pass/` next to it is welcome.
+
+```js
+// Rule 1 and 2, in the game's start-up code.
+const root = localStorage.getItem('pass.root');
+if (root && /^[0-9a-f]{64}$/.test(root) && root !== mine?.rootHex) {
+  mine = identityFromRootKey(root, localStorage.getItem('pass.name') ?? mine?.name);
+  save(mine);
+}
+if (!mine) {
+  mine = newIdentity(askName());
+  save(mine);
+  if (!root) {
+    localStorage.setItem('pass.root', mine.rootHex);
+    localStorage.setItem('pass.name', mine.name);
+  }
+}
+```
+
+## What the pass page does
+
+`/pass/` on the portal shows the pass (crest, name, id, rescue words on request), makes a new
+one, takes one from 24 words or a QR text, renames it and removes it from the device. It also
+lists players that games stored in this browser before they knew the pass, so the player can
+pick one of them instead of starting over. Nothing is sent anywhere: the page only reads and
+writes the browser's storage, and the portal only serves the page.
+
+To have your game's earlier players listed there, add its storage format to `stored()` in
+`web/pass-page.js`.
+
+## What to know about security
+
+- Every page at the portal's address can read `pass.root`. A game behind the portal has to be
+  as trusted as the others: a script injected into one game's page could take the players'
+  keys. Do not put a game you do not trust behind the same address.
+- The rescue words are the key. Whoever has them is that player, on every game.
+- The pass lives in one browser on one device. On another device the player enters the rescue
+  words once, on the pass page, instead of once per game.
+- Moving a game to another address (another port counts) leaves the pass behind, because the
+  browser keeps storage per address.

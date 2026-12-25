@@ -8,6 +8,21 @@ fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
+/// A string as a JavaScript literal inside an inline script.
+fn js_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 || matches!(c, '<' | '>' | '&' | '\u{2028}' | '\u{2029}') => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn color(g: &Game) -> &str {
     match g.color.as_deref() {
         Some(c) if c.starts_with('#') && matches!(c.len(), 4 | 7) && c[1..].bytes().all(|b| b.is_ascii_hexdigit()) => c,
@@ -38,6 +53,7 @@ fn shell(cfg: &Config, head: &str, body: &str) -> String {
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23182230'/%3E%3Cpath d='M4 6h8v5H4z' fill='%23f58c33'/%3E%3C/svg%3E">
 <script>
 {head}document.documentElement.lang = (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en';
+if (document.documentElement.lang === 'de') document.title = {title_de};
 </script>
 <style>
   :root {{ color-scheme: dark; }}
@@ -73,6 +89,7 @@ fn shell(cfg: &Config, head: &str, body: &str) -> String {
 </html>
 "##,
         title = esc(&cfg.title),
+        title_de = js_string(cfg.title_de.as_deref().unwrap_or(&cfg.title)),
     )
 }
 
@@ -104,7 +121,7 @@ pub async fn front(cfg: &Config) -> String {
          <script>try {{ const n = localStorage.getItem('pass.name'); if (localStorage.getItem('pass.root') && n) \
          document.getElementById('pass').textContent = n; }} catch {{}}</script>",
         both("Your pass", "Dein Pass"),
-        esc(&cfg.title),
+        both(&cfg.title, cfg.title_de.as_deref().unwrap_or("")),
         both("Pick a game.", "Such dir ein Spiel aus."),
     );
     shell(cfg, &head, &body)
@@ -113,7 +130,7 @@ pub async fn front(cfg: &Config) -> String {
 pub fn message(cfg: &Config, en: &str, de: &str) -> String {
     let body = format!(
         "<h1>{}</h1>\n<p class=\"sub\">{}</p>\n<p><a class=\"back\" href=\"/\">{}</a></p>",
-        esc(&cfg.title),
+        both(&cfg.title, cfg.title_de.as_deref().unwrap_or("")),
         both(en, de),
         both("All games", "Alle Spiele"),
     );

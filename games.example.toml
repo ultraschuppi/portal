@@ -1,7 +1,9 @@
 # portal: every [[game]] is a card on the front page. The file is read again when it changes.
 
 listen = "127.0.0.1:8790"
+# Pages are English; a browser set to German gets German (title_de, and `de` of each game).
 title = "Games"
+title_de = "Spiele"
 # Folder for the switch page's password hash and sign-ins (default /var/lib/portal).
 # Set the password on the server: sudo -u portal /opt/portal/portal set-password
 # data = "/var/lib/portal"

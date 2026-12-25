@@ -38,6 +38,8 @@ pub struct Config {
     pub listen: String,
     #[serde(default = "default_title")]
     pub title: String,
+    /// The title for German browsers; without one they see `title`.
+    pub title_de: Option<String>,
     /// Folder for the switch page's password hash and sign-ins.
     #[serde(default = "default_data")]
     pub data: PathBuf,
