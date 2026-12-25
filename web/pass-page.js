@@ -39,6 +39,18 @@ $('others-have-note').textContent = t(
   'These games still have a different player here. A game that knows the pass switches to it the next time it starts; keep that player\u2019s rescue words if you want it back.',
   'Diese Spiele haben hier noch einen anderen Spieler. Ein Spiel, das den Pass kennt, wechselt beim nächsten Start zu ihm; heb die Rettungswörter des alten Spielers auf, wenn du ihn behalten willst.');
 
+/// The player's name in open-world-game's `identity.toml`: `name` inside the table `[card]`.
+/// The other `name` lines there (`device_name`, `[[card.devices]]`) are names of devices.
+export function cardName(toml) {
+  const start = /^\[card\][ \t]*\r?$/m.exec(toml);
+  if (!start) return '';
+  let table = toml.slice(start.index + start[0].length);
+  const next = table.search(/^\s*\[/m);
+  if (next >= 0) table = table.slice(0, next);
+  const name = /^\s*name\s*=\s*"((?:[^"\\]|\\.)*)"/m.exec(table);
+  return name ? name[1].replace(/\\(["\\])/g, '$1') : '';
+}
+
 /// The players the games have stored in this browser on their own, by root key.
 function stored() {
   const list = [];
@@ -51,8 +63,7 @@ function stored() {
       if (!key || !key.endsWith('identity.toml')) continue;
       const text = get(key) || '';
       const root = /^\s*root_secret\s*=\s*"([0-9a-fA-F]{64})"/m.exec(text);
-      const name = /^\s*name\s*=\s*"([^"\\]*)"/m.exec(text);
-      if (root) add('Open World Game', root[1], name && name[1]);
+      if (root) add('Open World Game', root[1], cardName(text));
     }
   } catch {}
   return list;
