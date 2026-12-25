@@ -12,6 +12,7 @@
 
 mod admin;
 mod page;
+mod pass;
 
 use serde::Deserialize;
 use std::{
@@ -97,8 +98,8 @@ impl Config {
                     if !ok {
                         return Err(format!("{}: path may hold a-z, 0-9 and - only", g.name));
                     }
-                    if p == "admin" {
-                        return Err("the path admin belongs to the switch page".into());
+                    if p == "admin" || p == "pass" {
+                        return Err(format!("the path {p} belongs to the portal's own pages"));
                     }
                     if seen.contains(&p) {
                         return Err(format!("path {p} is used twice"));
@@ -234,19 +235,19 @@ fn rewrite(head: &str, target: &str, prefix: &str) -> Option<String> {
 }
 
 async fn reply(c: &mut TcpStream, status: &str, extra: &str, body: &str, head_only: bool) -> io::Result<()> {
-    send(c, status, "text/html; charset=utf-8", extra, body, head_only).await
+    send(c, status, "text/html; charset=utf-8", extra, body.as_bytes(), head_only).await
 }
 
-pub async fn send(c: &mut TcpStream, status: &str, kind: &str, extra: &str, body: &str, head_only: bool) -> io::Result<()> {
-    let mut out = format!(
+pub async fn send(c: &mut TcpStream, status: &str, kind: &str, extra: &str, body: &[u8], head_only: bool) -> io::Result<()> {
+    let out = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
          Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n{extra}\r\n",
         body.len()
     );
-    if !head_only {
-        out.push_str(body);
-    }
     c.write_all(out.as_bytes()).await?;
+    if !head_only {
+        c.write_all(body).await?;
+    }
     c.shutdown().await
 }
 
@@ -283,6 +284,12 @@ async fn serve(mut client: TcpStream, shared: Shared) -> io::Result<()> {
     let head_only = method == "HEAD";
     let cfg = shared.cfg.read().unwrap().clone();
 
+    if path == "/pass" {
+        return reply(&mut client, "308 Permanent Redirect", "Location: /pass/\r\n", "", head_only).await;
+    }
+    if let Some(sub) = path.strip_prefix("/pass").filter(|s| s.starts_with('/')) {
+        return pass::handle(&mut client, method, sub).await;
+    }
     if path == "/admin" {
         return reply(&mut client, "308 Permanent Redirect", "Location: /admin/\r\n", "", head_only).await;
     }
@@ -500,8 +507,10 @@ mod tests {
         assert!(odd.check().is_err());
         let half: Config = toml::from_str("[[game]]\nname='a'\npath='x'").unwrap();
         assert!(half.check().is_err());
-        let taken: Config = toml::from_str("[[game]]\nname='a'\npath='admin'\nbackend='h:1'").unwrap();
-        assert!(taken.check().is_err());
+        for own in ["admin", "pass"] {
+            let taken: Config = toml::from_str(&format!("[[game]]\nname='a'\npath='{own}'\nbackend='h:1'")).unwrap();
+            assert!(taken.check().is_err());
+        }
         let unit: Config = toml::from_str("[[game]]\nname='a'\npath='x'\nbackend='h:1'\nservice='a, /bin/sh'").unwrap();
         assert!(unit.check().is_err());
     }

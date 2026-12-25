@@ -300,7 +300,7 @@ pub async fn handle(c: &mut TcpStream, app: &App, cfg: &Config, method: &str, su
         }
         _ => json("404 Not Found", String::new(), "{}".into()),
     };
-    send(c, status, kind, &extra, &text, head_only).await
+    send(c, status, kind, &extra, text.as_bytes(), head_only).await
 }
 
 /// `portal set-password`: asks twice, stores the hash, and ends every sign-in.

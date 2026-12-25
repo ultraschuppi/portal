@@ -60,6 +60,9 @@ fn shell(cfg: &Config, head: &str, body: &str) -> String {
   .off {{ display: inline-block; margin-top: .6rem; padding: .05rem .55rem; border-radius: 1rem;
     background: #3a2a2a; color: #f0b0a8; font-size: .8rem; }}
   a.back {{ color: #9cc4ee; }}
+  a.pass {{ float: right; margin-top: .5rem; padding: .3rem .8rem; border: 1px solid #263445; border-radius: 2rem;
+    color: #9cc4ee; text-decoration: none; font-size: .95rem; }}
+  a.pass:hover, a.pass:focus-visible {{ border-color: #9cc4ee; outline: none; }}
 </style>
 </head>
 <body>
@@ -95,8 +98,12 @@ pub async fn front(cfg: &Config) -> String {
             both(&g.en, &g.de),
         ));
     }
+    // The pass link names the player when this browser has a pass (see pass.rs).
     let body = format!(
-        "<h1>{}</h1>\n<p class=\"sub\">{}</p>\n<ul>\n{cards}</ul>",
+        "<a class=\"pass\" id=\"pass\" href=\"/pass/\">{}</a>\n<h1>{}</h1>\n<p class=\"sub\">{}</p>\n<ul>\n{cards}</ul>\n\
+         <script>try {{ const n = localStorage.getItem('pass.name'); if (localStorage.getItem('pass.root') && n) \
+         document.getElementById('pass').textContent = n; }} catch {{}}</script>",
+        both("Your pass", "Dein Pass"),
         esc(&cfg.title),
         both("Pick a game.", "Such dir ein Spiel aus."),
     );

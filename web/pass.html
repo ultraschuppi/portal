@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#10161f">
+<title>Pass</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; min-height: 100%; background: #10161f; color: #e8e6df;
+    font: 17px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 32rem; margin: 0 auto; padding: 1.6rem 1.1rem 3rem; }
+  h1 { margin: 0 0 .3rem; font-size: 1.5rem; }
+  h2 { margin: 2rem 0 .6rem; font-size: 1.1rem; }
+  p { margin: .4rem 0; }
+  p.note, small { color: #9aa7b6; }
+  p.bad { color: #f0b0a8; min-height: 1.4em; }
+  [hidden] { display: none !important; }
+  .card { display: flex; align-items: center; gap: 1rem; padding: 1rem; margin: .7rem 0;
+    background: #182230; border: 1px solid #263445; border-radius: .8rem; }
+  .card .text { flex: 1; min-width: 0; }
+  .card b { display: block; font-size: 1.15rem; overflow-wrap: break-word; }
+  .card.pick { flex-wrap: wrap; }
+  .card.pick .text { flex: 1 1 8rem; }
+  .card.pick button { flex: 1 1 100%; }
+  canvas.crest { flex: none; width: 4rem; height: 4rem; image-rendering: auto; }
+  #mine canvas.crest { width: 6rem; height: 6rem; }
+  input[type=text], textarea { font: inherit; width: 100%; box-sizing: border-box; padding: .65rem .8rem;
+    border-radius: .6rem; border: 1px solid #3a4656; background: #0c1118; color: inherit; }
+  textarea { min-height: 6.5rem; resize: vertical; }
+  .line { display: flex; gap: .6rem; margin: .5rem 0; }
+  .line input { flex: 1; min-width: 0; }
+  button { font: inherit; font-weight: 600; padding: .65rem 1rem; border-radius: .6rem; border: 0;
+    background: #2f9e6a; color: #06140d; cursor: pointer; white-space: nowrap; }
+  button.plain { background: #2a3748; color: #e8e6df; font-weight: 400; }
+  button.quiet { background: none; color: #9cc4ee; font-weight: 400; padding: .4rem 0; }
+  button.danger { background: none; color: #f0b0a8; font-weight: 400; padding: .4rem 0; }
+  ol.words { margin: .6rem 0; padding: .8rem .8rem .8rem 2.4rem; columns: 3; background: #0c1118;
+    border: 1px solid #3a4656; border-radius: .6rem; font-variant-numeric: tabular-nums; }
+  ol.words li { break-inside: avoid; }
+  footer { margin-top: 2rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  a { color: #9cc4ee; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="note" id="lead"></p>
+  <p class="bad" id="broken" hidden></p>
+
+  <!-- A pass is on this device -->
+  <section id="have" hidden>
+    <div class="card" id="mine">
+      <canvas class="crest" id="my-crest" width="192" height="192"></canvas>
+      <div class="text"><b id="my-name"></b><small id="my-id"></small></div>
+    </div>
+    <div class="line"><input type="text" id="rename" maxlength="16" autocomplete="nickname"><button class="plain" id="rename-go"></button></div>
+    <h2 id="words-title"></h2>
+    <p class="note" id="words-note"></p>
+    <button class="plain" id="words-show"></button>
+    <ol class="words" id="words" hidden></ol>
+    <div id="others-have" hidden>
+      <h2 id="others-have-title"></h2>
+      <p class="note" id="others-have-note"></p>
+      <div id="others-have-list"></div>
+    </div>
+  </section>
+
+  <!-- No pass yet -->
+  <section id="none" hidden>
+    <div id="found" hidden>
+      <h2 id="found-title"></h2>
+      <p class="note" id="found-note"></p>
+      <div id="found-list"></div>
+    </div>
+    <h2 id="import-title"></h2>
+    <p class="note" id="import-note"></p>
+    <textarea id="import-text" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+    <p class="bad" id="import-msg"></p>
+    <button class="plain" id="import-go"></button>
+    <h2 id="new-title"></h2>
+    <div class="line"><input type="text" id="new-name" maxlength="16" autocomplete="nickname"><button id="new-go"></button></div>
+  </section>
+
+  <footer><a href="/" id="front"></a><button class="danger" id="forget" hidden></button></footer>
+</main>
+<script type="module" src="page.js"></script>
+</body>
+</html>

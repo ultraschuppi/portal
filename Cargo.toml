@@ -5,6 +5,9 @@ edition = "2021"
 description = "One public port, many games: a front page and a reverse proxy by path"
 publish = false
 
+[workspace]
+members = ["pass"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }
