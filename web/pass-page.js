@@ -56,6 +56,8 @@ function stored() {
   const list = [];
   const add = (game, root, name) => { if (isKey(root)) list.push({ game, root: root.toLowerCase(), name: name || '' }); };
   try { add('Breachline', get('breachline.root'), get('breachline.name')); } catch {}
+  // Players the pass or a rescue card replaced in Breachline: a list of {root, name}.
+  try { for (const p of JSON.parse(get('breachline.earlier') || '[]')) if (p) add(t('Breachline, earlier', 'Breachline, früher'), p.root, p.name); } catch {}
   try { const f = JSON.parse(get('floe-rumble.identity') || 'null'); if (f) add('Floe Rumble', f.root_secret, f.card && f.card.name); } catch {}
   // Players the pass replaced in Floe Rumble: an array of such identities as JSON strings.
   try {
