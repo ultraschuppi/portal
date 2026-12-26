@@ -38,8 +38,13 @@ fn secret(root_hex: &str) -> Option<[u8; 32]> {
 
 /// The player id of a root key.
 pub fn player_id(root: &[u8; 32]) -> u128 {
-    let public = SigningKey::from_bytes(root).verifying_key().to_bytes();
-    let hash = blake3::hash(&public);
+    public_id(&SigningKey::from_bytes(root).verifying_key().to_bytes())
+}
+
+/// The player id that belongs to a public key: what a game's server computes, which never
+/// sees the root key.
+pub fn public_id(public: &[u8; 32]) -> u128 {
+    let hash = blake3::hash(public);
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&hash.as_bytes()[..16]);
     u128::from_be_bytes(bytes)

@@ -1,0 +1,16 @@
+[package]
+name = "schattenfang-client"
+version = "0.1.0"
+edition = "2024"
+description = "What Schattenfang computes in the browser: the rules, and the player's pass"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ed25519-dalek = "3"
+pass = { path = "../../../pass" }
+schattenfang-rules = { path = "../rules" }
+wasm-bindgen = "=0.2.130"

@@ -8,7 +8,14 @@ repository = "https://github.com/ultraschuppi/portal"
 publish = false
 
 [workspace]
-members = ["pass"]
+members = [
+  "pass",
+  "games/schattenfang/rules",
+  "games/schattenfang/server",
+  "games/schattenfang/client",
+]
+# What plain cargo commands mean: the portal, as before the games moved in.
+default-members = ["."]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

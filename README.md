@@ -33,6 +33,7 @@ cargo test --workspace
 ```
 
 Plain `cargo build` works only after `build.sh` has run once: the portal embeds `web/pkg`.
+The tests of the whole workspace also need `games/schattenfang/build.sh` once.
 
 ## Install
 
@@ -98,6 +99,13 @@ its user exactly those two `systemctl` commands for the units named in `games.to
   same address, and keep anything with a real sign-in on another one.
 - Restarting the portal closes the players' WebSockets.
 - The proxy speaks HTTP/1.1 to the games and carries one request per connection.
+
+## A game to start with
+
+[games/schattenfang](games/schattenfang/README.md) is a whole multiplayer game made for the
+portal: shadow tag on a giant sundial. It takes its players from the pass and comes with an
+installer that adds it to the portal's list. It is also an example of how a Rust game uses the
+`pass` crate, in the browser and on its server.
 
 ## Contributing
 
