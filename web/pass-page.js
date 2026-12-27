@@ -402,7 +402,7 @@ function stopSending(text) {
 }
 
 $('send-go').onclick = async () => {
-  const mine = { id: hex(crypto.getRandomValues(new Uint8Array(16))), root: get(ROOT).toLowerCase(), name: (get(NAME) || '').trim() };
+  const mine = { id: hex(crypto.getRandomValues(new Uint8Array(16))), root: get(ROOT).toLowerCase() };
   const live = () => sending === mine;
   sending = mine;
   $('send-msg').textContent = ''; $('send-go').hidden = true;
@@ -434,24 +434,27 @@ $('send-stop').onclick = () => stopSending();
 $('send-yes').onclick = async () => {
   const mine = sending;
   if (!mine || !mine.key) return;
+  if (passNow() !== mine.root) { refuse(t('The pass on this device has changed, so nothing was given. Show a new code.', 'Der Pass auf diesem Gerät hat sich geändert, deshalb wurde nichts übergeben. Zeig einen neuen Code.')); return; }
+  const name = (get(NAME) || '').trim();
   $('send-yes').disabled = $('send-no').disabled = true;
   try {
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const plain = new TextEncoder().encode(JSON.stringify({ root: mine.root, name: mine.name }));
+    const plain = new TextEncoder().encode(JSON.stringify({ root: mine.root, name }));
     const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, mine.key, plain));
     await leave(await channelOf(mine.id, 'pass'), b64(join(iv, sealed)));
-    if (sending === mine) stopSending(t('Given. The other device has your pass in a moment.', 'Gegeben. Das andere Gerät hat deinen Pass gleich.'));
+    if (sending === mine) stopSending(t('Sent. The other device should show your pass in a moment. If it does not, show a new code.', 'Gesendet. Das andere Gerät sollte deinen Pass gleich zeigen. Wenn nicht, zeig einen neuen Code.'));
   } catch {
     if (sending === mine) stopSending(t('That did not work. Show a new code and try again.', 'Das hat nicht geklappt. Zeig einen neuen Code und versuch es noch einmal.'));
   }
   $('send-yes').disabled = $('send-no').disabled = false;
 };
-$('send-no').onclick = async () => {
+async function refuse(text) {
   const mine = sending;
-  stopSending(t('Nothing was given.', 'Es wurde nichts übergeben.'));
+  stopSending(text);
   // Tell the other device, so that it does not go on waiting.
   try { await leave(await channelOf(mine.id, 'pass'), 'no'); } catch {}
-};
+}
+$('send-no').onclick = () => refuse(t('Nothing was given.', 'Es wurde nichts übergeben.'));
 
 function stopTaking() { taking = null; $('take').hidden = true; draw(); }
 $('take-no').onclick = stopTaking;
