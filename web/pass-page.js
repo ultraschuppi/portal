@@ -246,12 +246,12 @@ async function checkCode(publicKey) {
 }
 
 /// The key both sides derive from their own private and the other's public key.
-async function sharedKey(mine, theirs, id) {
+async function sharedKey(mine, theirs, id, info = 'portal pass hand-over 1') {
   const other = await crypto.subtle.importKey('raw', theirs, curve, false, []);
   const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: other }, mine, 256);
   const base = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode(id), info: new TextEncoder().encode('portal pass hand-over 1') },
+    { name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode(id), info: new TextEncoder().encode(info) },
     base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
@@ -310,8 +310,8 @@ $('get-stop').onclick = stopGetting;
 
 /// The page was opened from another device's code: ask before giving the pass.
 async function askToGive() {
-  const m = /^#give=([0-9a-f]{32})\.([A-Za-z0-9_-]{80,100})$/.exec(location.hash);
-  if (!m) return;
+  const m = /^#give=([0-9a-f]{32})\.([A-Za-z0-9_-]{87})$/.exec(location.hash);
+  if (!m) { draw(); return; }
   history.replaceState(null, '', location.pathname);
   const root = (get(ROOT) || '').toLowerCase();
   $('give').hidden = false;
@@ -369,6 +369,7 @@ $('give-go').onclick = async () => {
 // gives the same digits. The pass goes out only after the player has compared them.
 
 const FIVE_MINUTES = 5 * 60 * 1000;
+const TAKE_INFO = 'portal pass hand-over 1 take';
 const join = (a, b) => { const all = new Uint8Array(a.length + b.length); all.set(a); all.set(b, a.length); return all; };
 const sha = async bytes => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
 /// The channels for the answers of the device with the pass, `key` and `pass`.
@@ -418,7 +419,7 @@ $('send-go').onclick = async () => {
     const answer = await waitFor(mine.id, live, Date.now() + FIVE_MINUTES);
     if (answer === null) return;
     const theirs = unb64(answer);
-    mine.key = await sharedKey(pair.privateKey, theirs, mine.id);
+    mine.key = await sharedKey(pair.privateKey, theirs, mine.id, TAKE_INFO);
     const digits = await checkCode(join(own, theirs));
     await leave(await channelOf(mine.id, 'key'), b64(own));
     if (!live()) return;
@@ -500,15 +501,19 @@ async function takeFrom(mine) {
   $('take-go').hidden = $('take-warn').hidden = true;
   $('take-msg').textContent = '';
   $('take-ask').textContent = t('Connecting to the other device …', 'Verbinde mit dem anderen Gerät …');
+  const hint = setTimeout(() => {
+    if (live()) $('take-ask').textContent = t('Still connecting … Does the other device still show the code? If not, show a new one there and scan it.', 'Verbinde noch … Zeigt das andere Gerät den Code noch? Wenn nicht, zeig dort einen neuen und scanne ihn.');
+  }, 15000);
   try {
     const pair = await crypto.subtle.generateKey(curve, false, ['deriveBits']);
     const own = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
     await leave(mine.id, b64(own));
     const answer = await waitFor(await channelOf(mine.id, 'key'), live, until);
+    clearTimeout(hint);
     if (answer === null) return;
     const theirs = unb64(answer);
     if (b64(await sha(theirs)) !== mine.hash) throw new Error('key');
-    const key = await sharedKey(pair.privateKey, theirs, mine.id);
+    const key = await sharedKey(pair.privateKey, theirs, mine.id, TAKE_INFO);
     const digits = await checkCode(join(theirs, own));
     if (!live()) return;
     $('take-code').textContent = digits;
@@ -525,6 +530,7 @@ async function takeFrom(mine) {
     setPass(pass.root, pass.name);
     stopTaking();
   } catch (e) {
+    clearTimeout(hint);
     if (!live()) return;
     $('take-ask').textContent = $('take-code').textContent = '';
     $('take-no').textContent = t('Close', 'Schließen');
