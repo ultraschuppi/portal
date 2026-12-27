@@ -129,6 +129,31 @@ that holds the players it replaced. So far it reads Breachline (`breachline.root
 The rescue words always work. The page also hands the pass over without typing; games have
 nothing to do for it, the pass simply appears in `pass.root` on the other device.
 
+Either device can show the code; the other one scans it.
+
+**The device with the pass shows it** (the usual case: pass on the computer, new phone):
+
+1. The device with the pass makes a fresh ECDH P-256 key pair and shows a link as QR code,
+   `/pass/#take=<id>.<hash>`: `<id>` is a random channel id (32 hex digits), `<hash>` the
+   SHA-256 of its raw public key (base64url).
+2. The new device opens the link and leaves its own fresh public key with
+   `PUT /pass/hand/<id>`. If it already has a pass, it asks before going on.
+3. The device with the pass fetches that key and only then leaves its own public key, in the
+   channel `key`; the new device checks it against `<hash>`. (The channels `key` and `pass` are
+   the first 16 bytes, as hex, of SHA-256 of `<id> key` and `<id> pass`.)
+4. Both show six digits, taken from SHA-256 of the two public keys (that of the device with the
+   pass first). The player compares them and confirms on the device with the pass.
+5. It encrypts `{"root": …, "name": …}` with a key derived as below and leaves
+   `12-byte nonce ‖ ciphertext` in the channel `pass`, or `no` if the player declined.
+
+The code itself holds no secret of the pass. Someone who photographs it can try to be the new
+device, but then the digits differ: they have to send their key before they learn the other
+one, so they cannot search for a key that gives the same digits. Comparing the digits is what
+protects the pass here. It arrives in the browser the camera opens; to have it in another
+one, open the copied link there.
+
+**The device without a pass shows it:**
+
 1. The device without a pass shows a QR code. It is a link to the pass page,
    `/pass/#give=<id>.<key>`: `<id>` is a random channel id (32 hex digits), `<key>` a fresh
    ECDH P-256 public key of that browser (raw, base64url).
@@ -140,7 +165,7 @@ nothing to do for it, the pass simply appears in `pass.root` on the other device
    with `PUT /pass/hand/<id>`.
 4. The first device asks `GET /pass/hand/<id>` every two seconds, decrypts and stores the pass.
 
-The portal keeps a message in memory for five minutes and gives it out once. It sees the
+The portal keeps a message in memory for five minutes and gives it out once. In this second way it sees the
 channel id and the ciphertext; the receiving key travels in the link's fragment, which browsers
 do not send, so the portal cannot read the pass. Someone who photographs the code can at most
 put a pass of their own on your new device; they get nothing from yours. The link has to open

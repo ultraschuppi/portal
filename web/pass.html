@@ -69,6 +69,15 @@
     <p class="bad" id="give-msg"></p>
   </section>
 
+  <!-- Opened by scanning the code of a device with a pass: take that pass -->
+  <section id="take" hidden>
+    <h2 id="take-title"></h2>
+    <p id="take-ask"></p>
+    <p class="code" id="take-code"></p>
+    <div class="line"><button id="take-go" hidden></button><button class="plain" id="take-no"></button></div>
+    <p class="bad" id="take-msg"></p>
+  </section>
+
   <!-- A pass is on this device -->
   <section id="have" hidden>
     <div class="card" id="mine">
@@ -82,6 +91,19 @@
     <ol class="words" id="words" hidden></ol>
     <h2 id="carry-title"></h2>
     <p class="note" id="carry-note"></p>
+    <button id="send-go"></button>
+    <div id="send-scan" hidden>
+      <canvas class="qr" id="send-qr"></canvas>
+      <p class="note" id="send-wait"></p>
+      <div class="line"><button class="plain" id="send-copy"></button><button class="quiet" id="send-stop"></button></div>
+    </div>
+    <div id="send-check" hidden>
+      <p id="send-ask"></p>
+      <p class="code" id="send-code"></p>
+      <p class="note" id="send-warn"></p>
+      <div class="line"><button id="send-yes"></button><button class="plain" id="send-no"></button></div>
+    </div>
+    <p class="note" id="send-msg" role="status"></p>
     <div id="others-have" hidden>
       <h2 id="others-have-title"></h2>
       <p class="note" id="others-have-note"></p>
