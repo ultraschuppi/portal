@@ -115,8 +115,8 @@ one, takes one from 24 words or a QR text, renames it and removes it from the de
 carries the pass to another device (next section). It also lists the other players found in
 this browser, so the player can make one of them the pass instead of starting over: the
 players games stored before they knew the pass, and the ones a game kept under rule 6. The
-page only reads and writes the browser's storage; the one thing it ever sends is the
-encrypted hand-over described below.
+page only reads and writes the browser's storage. It sends nothing but the messages of the
+hand-over described below: public keys, the encrypted pass, and `no` when the player declines.
 
 To have your game's players listed there, add its storage format to `stored()` in
 `web/pass-page.js`: the entry that holds the game's current player and, for rule 6, the one
@@ -136,21 +136,31 @@ Either device can show the code; the other one scans it.
 1. The device with the pass makes a fresh ECDH P-256 key pair and shows a link as QR code,
    `/pass/#take=<id>.<hash>`: `<id>` is a random channel id (32 hex digits), `<hash>` the
    SHA-256 of its raw public key (base64url).
-2. The new device opens the link and leaves its own fresh public key with
-   `PUT /pass/hand/<id>`. If it already has a pass, it asks before going on.
+2. The new device opens the link and asks, always: it says that this device becomes the player
+   of the other one, so only do it when holding both, and offers "Take this pass", or "Replace
+   my pass" if it already has one. Until the player presses that, it sends nothing and the code
+   stays unused: anybody can send such a link. Then it leaves its own fresh public key with
+   `PUT /pass/hand/<id>`.
 3. The device with the pass fetches that key and only then leaves its own public key, in the
    channel `key`; the new device checks it against `<hash>`. (The channels `key` and `pass` are
    the first 16 bytes, as hex, of SHA-256 of `<id> key` and `<id> pass`.)
-4. Both show six digits, taken from SHA-256 of the two public keys (that of the device with the
-   pass first). The player compares them and confirms on the device with the pass.
-5. It encrypts `{"root": …, "name": …}` with a key derived as below and leaves
-   `12-byte nonce ‖ ciphertext` in the channel `pass`, or `no` if the player declined.
+4. Both show six digits, made as below from the two raw public keys (that of the device with
+   the pass first, then the other). The player compares them and confirms on the device with
+   the pass.
+5. That device encrypts `{"root": …, "name": …}`, with the name as it is at that moment, and
+   leaves `12-byte nonce ‖ ciphertext` in the channel `pass`. The key is derived as below, but
+   with the info `portal pass hand-over 1 take`. If the player declines, or its pass is no
+   longer the one the code was made for, it leaves `no` instead.
+6. The new device checks what it got (a valid root key, and a name that is a string) and that
+   its own pass is still the one the player agreed to replace, or that there still is none.
+   Otherwise it stores nothing and says so.
 
 The code itself holds no secret of the pass. Someone who photographs it can try to be the new
 device, but then the digits differ: they have to send their key before they learn the other
 one, so they cannot search for a key that gives the same digits. Comparing the digits is what
 protects the pass here. It arrives in the browser the camera opens; to have it in another
-one, open the copied link there.
+one, open the copied link there; the code still works as long as nobody pressed the button in
+the first.
 
 **The device without a pass shows it:**
 
@@ -158,12 +168,20 @@ one, open the copied link there.
    `/pass/#give=<id>.<key>`: `<id>` is a random channel id (32 hex digits), `<key>` a fresh
    ECDH P-256 public key of that browser (raw, base64url).
 2. The device with the pass opens the link (its camera does), shows whose pass it would give,
-   and asks. Both devices show the same six digits, taken from SHA-256 of that public key.
+   and asks. Both devices show the same six digits, made as below from that raw public key.
 3. On yes it makes a key pair of its own, derives an AES-256-GCM key (ECDH, then HKDF-SHA-256
    with the channel id as salt and the info `portal pass hand-over 1`), encrypts
-   `{"root": …, "name": …}` and leaves `its public key ‖ 12-byte nonce ‖ ciphertext` (base64url)
-   with `PUT /pass/hand/<id>`.
+   `{"root": …, "name": …}` and leaves `its public key ‖ 12-byte nonce ‖ ciphertext` with
+   `PUT /pass/hand/<id>`.
 4. The first device asks `GET /pass/hand/<id>` every two seconds, decrypts and stores the pass.
+
+In both ways:
+
+- The six digits are the first 3 bytes of the SHA-256, read as a big-endian number, modulo
+  1,000,000, padded with zeros to six digits (shown as `012 345`).
+- A message body is the bytes named above as base64url without padding; `no` is sent as it is.
+- Public keys are raw (uncompressed, 65 bytes), and the salt is the channel id `<id>` as its
+  32 hex digits in ASCII, not as bytes.
 
 The portal keeps a message in memory for five minutes and gives it out once. In this second way it sees the
 channel id and the ciphertext; the receiving key travels in the link's fragment, which browsers
@@ -181,6 +199,6 @@ on this device".
 - The pass lives in one browser on one device. For another device the player brings it over
   once, on the pass page, by QR code or by the rescue words, instead of once per game.
 - Giving the pass to a device makes whoever holds that device the player. The pass page asks
-  before it gives, and shows the same six digits on both devices.
+  before it gives and before it takes, and shows the same six digits on both devices.
 - Moving a game to another address (another port counts) leaves the pass behind, because the
   browser keeps storage per address.
