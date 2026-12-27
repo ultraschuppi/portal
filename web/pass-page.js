@@ -45,7 +45,9 @@ $('send-ask').textContent = t('A device wants this pass. Does it show exactly th
 $('send-yes').textContent = t('Yes, give the pass', 'Ja, Pass geben');
 $('send-no').textContent = t('No', 'Nein');
 $('take-title').textContent = t('Take the pass from the other device', 'Pass vom anderen Gerät übernehmen');
-$('take-go').textContent = t('Replace my pass', 'Meinen Pass ersetzen');
+$('take-warn').textContent = t(
+  'Only do this if you are holding both devices yourself. Whoever has the other device is this player too.',
+  'Mach das nur, wenn du beide Geräte selbst in der Hand hast. Wer das andere Gerät hat, ist auch dieser Spieler.');
 $('give-title').textContent = t('Give your pass to another device', 'Deinen Pass an ein anderes Gerät geben');
 $('give-go').textContent = t('Give the pass', 'Pass geben');
 $('give-no').textContent = t('Cancel', 'Abbrechen');
@@ -115,12 +117,17 @@ function crest(canvas, root) {
   canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px), size, size), 0, 0);
 }
 
+/// The root key of the pass on this device right now, or '' without one.
+const passNow = () => { const root = (get(ROOT) || '').toLowerCase(); return isKey(root) && pass_id(root) ? root : ''; };
+
 const shortId = root => (pass_id(root) || '').slice(0, 8).replace(/(.{4})/, '$1 ');
 
 function setPass(root, name) {
+  // Before the first write: a name that is no text throws here and changes nothing.
+  const clean = (name || '').trim() ? pass_name(name) : '';
   localStorage.setItem(ROOT, root.toLowerCase());
   // A rescue card carries no name: without one the games keep the name they know.
-  if ((name || '').trim()) localStorage.setItem(NAME, pass_name(name)); else localStorage.removeItem(NAME);
+  if (clean) localStorage.setItem(NAME, clean); else localStorage.removeItem(NAME);
   draw();
 }
 
@@ -385,8 +392,8 @@ async function waitFor(id, live, until) {
   return null;
 }
 
-let sending = null;   // { id, root, name, … } while this device offers its pass
-let taking = null;    // { id, hash } while this device takes one
+let sending = null;   // { id, root, key } while this device offers its pass
+let taking = null;    // { id, hash, replaces, started } while this device is asked to take one
 
 function stopSending(text) {
   sending = null;
@@ -448,28 +455,47 @@ $('send-no').onclick = async () => {
 
 function stopTaking() { taking = null; $('take').hidden = true; draw(); }
 $('take-no').onclick = stopTaking;
-$('take-go').onclick = () => takeFrom(taking);
+$('take-go').onclick = () => {
+  if (passNow() === taking.replaces) { takeFrom(taking); return; }
+  askForTaking();
+  $('take-msg').textContent = t('The pass on this device has just changed. Please read again.', 'Der Pass auf diesem Gerät hat sich gerade geändert. Bitte lies noch einmal.');
+};
 
-/// The page was opened from the code of a device with a pass.
+/// The page was opened from the code of a device with a pass. Anybody can send such a link,
+/// so nothing starts, and nothing is sent, before the player has said yes.
 function askToTake(id, hash) {
   taking = { id, hash };
-  $('take').hidden = false;
-  $('take-code').textContent = $('take-msg').textContent = '';
+  $('take').hidden = $('take-go').hidden = $('take-warn').hidden = false;
+  $('take-code').textContent = '';
   $('take-no').textContent = t('Cancel', 'Abbrechen');
-  const root = (get(ROOT) || '').toLowerCase();
-  const have = isKey(root) && pass_id(root);
-  $('take-go').hidden = !have;
+  askForTaking();
   draw();
-  if (!have) { takeFrom(taking); return; }
-  const name = (get(NAME) || '').trim() ? pass_name(get(NAME)) : shortId(root);
-  $('take-ask').textContent = t(
-    'There already is a pass on this device: ' + name + '. The other device\u2019s pass would replace it. Without its rescue words the old one cannot be brought back.',
-    'Auf diesem Gerät liegt schon ein Pass: ' + name + '. Der Pass des anderen Geräts würde ihn ersetzen. Ohne seine Rettungswörter lässt sich der alte nicht zurückholen.');
+}
+
+/// The question, for the pass that is on this device now; a yes replaces only that one.
+function askForTaking() {
+  const root = taking.replaces = passNow();
+  $('take-msg').textContent = '';
+  $('take-go').textContent = root ? t('Replace my pass', 'Meinen Pass ersetzen') : t('Take this pass', 'Diesen Pass nehmen');
+  let text = t('This device becomes the player of the other device, in every game here that knows the pass.', 'Dieses Gerät wird zum Spieler des anderen Geräts, in jedem Spiel hier, das den Pass kennt.');
+  if (root) {
+    const name = (get(NAME) || '').trim() ? pass_name(get(NAME)) : shortId(root);
+    text += ' ' + t(
+      'There already is a pass on this device: ' + name + '. The other device\u2019s pass would replace it. Without its rescue words the old one cannot be brought back.',
+      'Auf diesem Gerät liegt schon ein Pass: ' + name + '. Der Pass des anderen Geräts würde ihn ersetzen. Ohne seine Rettungswörter lässt sich der alte nicht zurückholen.');
+  } else if (others('').length) {
+    text += ' ' + t(
+      'You have played here before: a game that knows the pass switches to this player the next time it starts. To keep one of your players here instead, cancel and take that one as your pass.',
+      'Du hast hier schon gespielt: Ein Spiel, das den Pass kennt, wechselt beim nächsten Start zu diesem Spieler. Willst du lieber einen deiner Spieler hier behalten, brich ab und nimm ihn als Pass.');
+  }
+  $('take-ask').textContent = text;
 }
 
 async function takeFrom(mine) {
   const live = () => taking === mine, until = Date.now() + FIVE_MINUTES;
-  $('take-go').hidden = true;
+  mine.started = true;
+  $('take-go').hidden = $('take-warn').hidden = true;
+  $('take-msg').textContent = '';
   $('take-ask').textContent = t('Connecting to the other device …', 'Verbinde mit dem anderen Gerät …');
   try {
     const pair = await crypto.subtle.generateKey(curve, false, ['deriveBits']);
@@ -489,15 +515,18 @@ async function takeFrom(mine) {
     if (sealed === 'no') throw new Error('no');
     const raw = unb64(sealed);
     const pass = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12))));
-    if (!isKey(pass.root) || !pass_id(pass.root)) throw new Error('pass');
+    if (!isKey(pass.root) || !pass_id(pass.root) || typeof pass.name !== 'string') throw new Error('pass');
     if (!live()) return;
-    taking = null; $('take').hidden = true;
+    // The player agreed to replace the pass of that moment, not one that came since.
+    if (passNow() !== mine.replaces) throw new Error('changed');
     setPass(pass.root, pass.name);
+    stopTaking();
   } catch (e) {
     if (!live()) return;
     $('take-ask').textContent = $('take-code').textContent = '';
     $('take-no').textContent = t('Close', 'Schließen');
     $('take-msg').textContent = e.message === 'no' ? t('The other device did not give its pass.', 'Das andere Gerät hat seinen Pass nicht gegeben.')
+      : e.message === 'changed' ? t('The pass on this device has changed in the meantime, so it was not replaced. If you still want the other device\u2019s pass, show a new code there.', 'Der Pass auf diesem Gerät hat sich inzwischen geändert und wurde deshalb nicht ersetzt. Willst du den Pass des anderen Geräts trotzdem, zeig dort einen neuen Code.')
       : t('That did not work. Show a new code on the other device and scan again.', 'Das hat nicht geklappt. Zeig auf dem anderen Gerät einen neuen Code und scanne noch einmal.');
   }
 }
@@ -515,7 +544,11 @@ async function fromLink() {
 addEventListener('hashchange', fromLink);
 
 // Another tab or a game changed the pass.
-addEventListener('storage', e => { if (!e.key || e.key === ROOT || e.key === NAME) draw(); });
+addEventListener('storage', e => {
+  if (e.key && e.key !== ROOT && e.key !== NAME) return;
+  if (taking && !taking.started) askForTaking();
+  draw();
+});
 
 try {
   await init();
