@@ -32,6 +32,9 @@
 //! that key (ECDH P-256, HKDF, AES-GCM) and leaves the result here under the channel id; the
 //! receiving browser fetches it once. The portal sees the id and the ciphertext, never the
 //! public key (it stays in the link's fragment) and never the pass.
+//!
+//! The device with the pass can show the code instead; then the public keys go through here
+//! too, and the player compares six digits made from both (`docs/pass.md`).
 
 use crate::{send, App};
 use std::{
