@@ -1,7 +1,0 @@
-[package]
-name = "schattenfang-rules"
-version = "0.1.0"
-edition = "2024"
-description = "The rules of Schattenfang that the server and the browser both compute"
-license = "MIT"
-publish = false

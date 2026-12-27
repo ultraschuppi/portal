@@ -127,6 +127,15 @@ mod tests {
     }
 
     #[test]
+    fn the_public_key_gives_the_same_id() {
+        let root = secret(ROOT).unwrap();
+        let public = SigningKey::from_bytes(&root).verifying_key().to_bytes();
+        assert_eq!(format!("{:032x}", public_id(&public)), PINNED_ID);
+        // The root key is no public key: mixing them up gives somebody else.
+        assert_ne!(public_id(&root), player_id(&root));
+    }
+
+    #[test]
     fn words_and_qr_come_back() {
         let words = pass_words(ROOT).unwrap();
         assert_eq!(pass_import(&words), ROOT);
