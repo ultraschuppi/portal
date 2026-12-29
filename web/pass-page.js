@@ -4,8 +4,8 @@
 //   pass.root  the root key, 64 hex digits (what the rescue card holds)
 //   pass.name  the player's name (missing while unknown, after taking a rescue card)
 // A game that knows the pass uses this player instead of one of its own. The page only
-// reads and writes that storage; the pass leaves the browser only encrypted, for another
-// device of the player (below).
+// reads and writes that storage; the pass leaves the page only encrypted, for another device
+// of the player or another portal the player named (below).
 
 import init, { pass_id, pass_words, pass_crest, pass_import, pass_name, pass_qr } from './pass.js';
 
@@ -48,12 +48,17 @@ $('take-title').textContent = t('Take the pass from the other device', 'Pass vom
 $('take-warn').textContent = t(
   'Only do this if you are holding both devices yourself. Whoever has the other device is this player too.',
   'Mach das nur, wenn du beide Geräte selbst in der Hand hast. Wer das andere Gerät hat, ist auch dieser Spieler.');
-$('give-title').textContent = t('Give your pass to another device', 'Deinen Pass an ein anderes Gerät geben');
+$('portal-title').textContent = t('Bring your pass from another portal', 'Pass von einem anderen Portal holen');
+$('portal-note').textContent = t(
+  'Do you have a pass at another address, in this same browser? Type that portal\u2019s address. It asks you there and sends you back with your pass.',
+  'Hast du unter einer anderen Adresse schon einen Pass, in diesem Browser? Gib die Adresse des Portals ein. Es fragt dich dort und schickt dich mit deinem Pass zurück.');
+$('portal-go').textContent = t('Bring the pass', 'Pass holen');
 $('give-go').textContent = t('Give the pass', 'Pass geben');
 $('give-no').textContent = t('Cancel', 'Abbrechen');
-$('give-warn').textContent = $('send-warn').textContent = t(
+const bothDevices = t(
   'Only do this if you are holding both devices yourself. Whoever receives the pass is you in every game.',
   'Mach das nur, wenn du beide Geräte selbst in der Hand hast. Wer den Pass bekommt, ist du in jedem Spiel.');
+$('send-warn').textContent = bothDevices;
 $('import-note').textContent = t('The 24 words, or the text of the rescue card\u2019s QR code.', 'Die 24 Wörter oder der Text aus dem QR-Code der Rettungskarte.');
 $('import-go').textContent = t('Take this pass', 'Diesen Pass nehmen');
 $('new-title').textContent = t('Or start as a new player', 'Oder als neuer Spieler anfangen');
@@ -173,7 +178,7 @@ function draw() {
   if (have) stopGetting();
   if (sending && sending.root !== root) stopSending();
   const asked = !!(giving || taking);
-  $('have').hidden = !have || asked; $('none').hidden = !!have || asked; $('forget').hidden = !have || asked;
+  $('have').hidden = !have || asked; $('none').hidden = !!have || asked; $('forget').hidden = !have || asked; $('portal').hidden = asked;
   $('words').hidden = true; $('words-show').textContent = t('Show the 24 words', 'Die 24 Wörter zeigen');
   if (have) {
     const name = (get(NAME) || '').trim() ? pass_name(get(NAME)) : '';
@@ -256,7 +261,7 @@ async function sharedKey(mine, theirs, id, info = 'portal pass hand-over 1') {
 }
 
 let getting = null;   // { id, timer } while this device shows a code
-let giving = null;    // { id, key } while this device was asked to give its pass
+let giving = null;    // { id, key } while this device was asked to give its pass; for another portal also { to, root }
 
 function stopGetting() {
   if (!getting) return;
@@ -315,6 +320,8 @@ async function askToGive() {
   history.replaceState(null, '', location.pathname);
   const root = (get(ROOT) || '').toLowerCase();
   $('give').hidden = false;
+  $('give-title').textContent = t('Give your pass to another device', 'Deinen Pass an ein anderes Gerät geben');
+  $('give-warn').textContent = bothDevices;
   $('give-msg').textContent = '';
   for (const id of ['give-card', 'give-ask', 'give-code', 'give-warn', 'give-go']) $(id).hidden = false;
   $('give-no').textContent = t('Cancel', 'Abbrechen');
@@ -342,6 +349,7 @@ function doneGiving(text) {
 }
 $('give-no').onclick = () => doneGiving('');
 $('give-go').onclick = async () => {
+  if (giving.to) return giveToPortal(giving);
   const { id, key } = giving;
   $('give-go').disabled = true;
   try {
@@ -540,14 +548,130 @@ async function takeFrom(mine) {
   }
 }
 
+// --- From another portal ----------------------------------------------------------------
+// The browser keeps storage per address, so this page cannot see a pass at another portal.
+// It sends the player there instead: a link to that portal's pass page with, after the #, a
+// random id, a fresh public key and this portal's address. That page asks, encrypts the pass
+// for the key and sends the browser back to exactly the address it named in the question.
+// The private key waits in this tab's session storage; an answer nobody here asked for is
+// dropped. Neither portal's server sees any of it.
+
+const PORTAL_INFO = 'portal pass hand-over 1 portal';
+const ASKED = 'pass.asked';
+const TEN_MINUTES = 10 * 60 * 1000;
+
+/// The origin of a portal from what the player typed or a link carries; '' if it is none.
+/// Only HTTPS, or this very machine: elsewhere browsers do not offer the cryptography.
+export function portalOrigin(text) {
+  text = text.trim();
+  if (!text) return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = (/^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(text) ? 'http://' : 'https://') + text;
+  let url; try { url = new URL(text); } catch { return ''; }
+  if (url.username || url.password) return '';
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  return url.protocol === 'https:' || (url.protocol === 'http:' && local) ? url.origin : '';
+}
+
+$('portal-go').onclick = async () => {
+  const from = portalOrigin($('portal-address').value);
+  $('portal-msg').textContent = '';
+  if (!from) { $('portal-msg').textContent = t('That is not the address of a portal.', 'Das ist keine Adresse eines Portals.'); $('portal-address').focus(); return; }
+  if (from === location.origin) { $('portal-msg').textContent = t('That is this portal. Type the address of the other one.', 'Das ist dieses Portal. Gib die Adresse des anderen ein.'); return; }
+  const replaces = passNow();
+  if (replaces && !confirm(t(
+    'There already is a pass here. The other portal\u2019s pass will replace it. Without its rescue words the old one cannot be brought back. Go on?',
+    'Hier liegt schon ein Pass. Der Pass des anderen Portals wird ihn ersetzen. Ohne seine Rettungswörter lässt sich der alte nicht zurückholen. Weiter?'))) return;
+  try {
+    const pair = await crypto.subtle.generateKey(curve, true, ['deriveBits']);
+    const own = await crypto.subtle.exportKey('raw', pair.publicKey);
+    const id = hex(crypto.getRandomValues(new Uint8Array(16)));
+    sessionStorage.setItem(ASKED, JSON.stringify({ id, replaces, at: Date.now(), key: await crypto.subtle.exportKey('jwk', pair.privateKey) }));
+    location.href = from + '/pass/#ask=' + id + '.' + b64(own) + '.' + b64(new TextEncoder().encode(location.origin));
+  } catch { $('portal-msg').textContent = t('This browser cannot do that. Type the rescue words instead.', 'Dieser Browser kann das nicht. Tippe stattdessen die Rettungswörter ein.'); }
+};
+
+/// The page was opened by another portal that wants the pass: ask before giving it.
+function askToGivePortal(id, key, address) {
+  let to = '';
+  try { const text = new TextDecoder().decode(unb64(address)); if (portalOrigin(text) === text) to = text; } catch {}
+  if (!to || to === location.origin) { draw(); return; }
+  const root = passNow();
+  giving = { id, key: unb64(key), to, root };
+  $('give').hidden = false;
+  $('give-title').textContent = t('Give your pass to another portal', 'Deinen Pass an ein anderes Portal geben');
+  $('give-code').hidden = true;
+  for (const part of ['give-card', 'give-ask', 'give-warn', 'give-go']) $(part).hidden = !root;
+  $('give-no').textContent = root ? t('Cancel', 'Abbrechen') : t('Close', 'Schließen');
+  $('give-msg').textContent = root ? '' : t(
+    'There is no pass here to give to ' + to + '. Is this the browser you played in?',
+    'Hier liegt kein Pass, den du an ' + to + ' geben könntest. Ist das der Browser, in dem du gespielt hast?');
+  if (root) {
+    crest($('give-crest'), root);
+    $('give-name').textContent = (get(NAME) || '').trim() ? pass_name(get(NAME)) : t('(no name yet)', '(noch kein Name)');
+    $('give-id').textContent = shortId(root);
+    $('give-ask').textContent = t('Give this pass to ' + to + '?', 'Diesen Pass an ' + to + ' geben?');
+    $('give-warn').textContent = t(
+      'Only do this if you have just come from there and trust whoever runs that portal. Its pages can use your pass, and whoever has the pass is you in every game.',
+      'Mach das nur, wenn du gerade von dort kommst und dem Betreiber dieses Portals vertraust. Seine Seiten können deinen Pass benutzen, und wer den Pass hat, ist du in jedem Spiel.');
+  }
+  draw();
+}
+
+async function giveToPortal(mine) {
+  if (passNow() !== mine.root) { doneGiving(t('The pass here has changed, so nothing was given.', 'Der Pass hier hat sich geändert, deshalb wurde nichts übergeben.')); return; }
+  const name = (get(NAME) || '').trim();
+  $('give-go').disabled = true;
+  try {
+    const pair = await crypto.subtle.generateKey(curve, false, ['deriveBits']);
+    const own = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+    const secret = await sharedKey(pair.privateKey, mine.key, mine.id, PORTAL_INFO);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plain = new TextEncoder().encode(JSON.stringify({ root: mine.root, name }));
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, secret, plain));
+    if (giving === mine) location.replace(mine.to + '/pass/#got=' + mine.id + '.' + b64(join(join(own, iv), sealed)));
+  } catch {
+    if (giving === mine) $('give-msg').textContent = t('That did not work. Go back to the other portal and try again.', 'Das hat nicht geklappt. Geh zurück zum anderen Portal und versuch es noch einmal.');
+  }
+  $('give-go').disabled = false;
+}
+
+/// Back from the other portal with its answer. It counts once, and only if this tab asked.
+async function takeFromPortal(id, answer) {
+  let asked = null;
+  try { asked = JSON.parse(sessionStorage.getItem(ASKED) || 'null'); } catch {}
+  draw();
+  if (!asked || asked.id !== id) { $('portal-msg').textContent = t('A pass arrived that was not asked for here, so it was not taken. To bring yours, start here.', 'Es kam ein Pass an, nach dem hier nicht gefragt wurde; er wurde nicht übernommen. Um deinen zu holen, fang hier an.'); return; }
+  sessionStorage.removeItem(ASKED);
+  try {
+    if (Date.now() - asked.at > TEN_MINUTES) throw new Error('late');
+    const raw = unb64(answer);
+    const own = await crypto.subtle.importKey('jwk', asked.key, curve, false, ['deriveBits']);
+    const key = await sharedKey(own, raw.slice(0, 65), id, PORTAL_INFO);
+    const pass = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(65, 77) }, key, raw.slice(77))));
+    if (!isKey(pass.root) || !pass_id(pass.root) || typeof pass.name !== 'string') throw new Error('pass');
+    // The player agreed to replace the pass of that moment, not one that came since.
+    if (passNow() !== asked.replaces) throw new Error('changed');
+    setPass(pass.root, pass.name);
+    $('lead').textContent = t('Your pass is here now. You are this player in every game here that knows the pass.', 'Dein Pass ist jetzt hier. Du bist dieser Spieler in jedem Spiel hier, das den Pass kennt.');
+  } catch (e) {
+    $('portal-msg').textContent = e.message === 'late' ? t('That took too long. Please try again.', 'Das hat zu lange gedauert. Versuch es bitte noch einmal.')
+      : e.message === 'changed' ? t('The pass here has changed in the meantime, so it was not replaced.', 'Der Pass hier hat sich inzwischen geändert und wurde deshalb nicht ersetzt.')
+      : t('What arrived was not a pass. Please try again.', 'Was ankam, war kein Pass. Versuch es bitte noch einmal.');
+  }
+}
+
 /// What the link this page was opened with asks for.
 async function fromLink() {
   const m = /^#take=([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/.exec(location.hash);
-  if (!m && !location.hash.startsWith('#give=')) return;
+  const ask = /^#ask=([0-9a-f]{32})\.([A-Za-z0-9_-]{87})\.([A-Za-z0-9_-]{1,400})$/.exec(location.hash);
+  const got = /^#got=([0-9a-f]{32})\.([A-Za-z0-9_-]{1,2000})$/.exec(location.hash);
+  if (!m && !ask && !got && !location.hash.startsWith('#give=')) return;
   stopSending(); stopGetting(); taking = giving = null;
   $('take').hidden = $('give').hidden = true;
-  if (!m) return askToGive();
+  if (!m && !ask && !got) return askToGive();
   history.replaceState(null, '', location.pathname);
+  if (ask) return askToGivePortal(ask[1], ask[2], ask[3]);
+  if (got) return takeFromPortal(got[1], got[2]);
   askToTake(m[1], m[2]);
 }
 addEventListener('hashchange', fromLink);
