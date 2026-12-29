@@ -35,6 +35,8 @@
 //!
 //! The device with the pass can show the code instead; then the public keys go through here
 //! too, and the player compares six digits made from both (`docs/pass.md`).
+//!
+//! From one portal to another the pass travels in links only; nothing of it comes through here.
 
 use crate::{send, App};
 use std::{

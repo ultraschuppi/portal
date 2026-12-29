@@ -138,6 +138,14 @@
     <div class="line"><input type="text" id="new-name" maxlength="16" autocomplete="nickname"><button id="new-go"></button></div>
   </section>
 
+  <!-- With or without a pass: the player may have one at another portal -->
+  <section id="portal" hidden>
+    <h2 id="portal-title"></h2>
+    <p class="note" id="portal-note"></p>
+    <div class="line"><input type="text" id="portal-address" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="pi.example.ts.net:8443"><button class="plain" id="portal-go"></button></div>
+    <p class="bad" id="portal-msg" role="status"></p>
+  </section>
+
   <footer><a href="/" id="front"></a><button class="danger" id="forget" hidden></button></footer>
 </main>
 <script type="module" src="page.js"></script>

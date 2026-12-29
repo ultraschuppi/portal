@@ -117,6 +117,7 @@ this browser, so the player can make one of them the pass instead of starting ov
 players games stored before they knew the pass, and the ones a game kept under rule 6. The
 page only reads and writes the browser's storage. It sends nothing but the messages of the
 hand-over described below: public keys, the encrypted pass, and `no` when the player declines.
+To another portal the encrypted pass travels in a link, not through a server.
 
 To have your game's players listed there, add its storage format to `stored()` in
 `web/pass-page.js`: the entry that holds the game's current player and, for rule 6, the one
@@ -190,6 +191,32 @@ put a pass of their own on your new device; they get nothing from yours. The lin
 in the browser that holds the pass: a phone whose camera opens another browser shows "no pass
 on this device".
 
+## From one portal to another
+
+The identity is the same at every portal, but the browser keeps storage per address, so a pass
+made at one portal is not visible at the next. The page can fetch it, once per browser and
+portal, without the rescue words. Both portals need a version that knows this, the pass has to
+be in the same browser, and the other portal has to be reachable. Games have nothing to do.
+
+1. The player types the other portal's address on the pass page of the portal that lacks the
+   pass. If there already is a pass (a game may have made one, rule 2), the page asks before
+   going on. It makes a fresh ECDH P-256 key pair, keeps the private key in the tab's
+   `sessionStorage` (`pass.asked`) and opens `<other portal>/pass/#ask=<id>.<key>.<address>`:
+   `<id>` is 32 random hex digits, `<key>` the raw public key, `<address>` its own origin
+   (UTF-8), the last two as base64url.
+2. The other portal shows the pass and that address and asks. The address must be an `https`
+   origin (or `http` on `localhost` or `127.0.0.1`).
+3. On yes it encrypts `{"root": …, "name": …}` as above, with a key pair of its own, `<id>` as
+   salt and the info `portal pass hand-over 1 portal`, and sends the browser to
+   `<address>/pass/#got=<id>.<its public key ‖ 12-byte nonce ‖ ciphertext>`.
+4. The first portal takes the answer once, within ten minutes, only if this tab asked for that
+   `<id>` and only if its own pass is still the one the player agreed to replace.
+
+Everything travels in the link's fragment, so neither server sees it. The pass goes only to
+the address named in the question, and an answer nobody asked for is dropped.
+
+What games keep on their servers (scores, progress) does not move with the pass.
+
 ## What to know about security
 
 - Every page at the portal's address can read `pass.root`. A game behind the portal has to be
@@ -200,5 +227,8 @@ on this device".
   once, on the pass page, by QR code or by the rescue words, instead of once per game.
 - Giving the pass to a device makes whoever holds that device the player. The pass page asks
   before it gives and before it takes, and shows the same six digits on both devices.
+- Giving the pass to another portal trusts whoever runs it with the root key: its pages can
+  read `pass.root`. Only do it for portals you trust as much as your own.
 - Moving a game to another address (another port counts) leaves the pass behind, because the
-  browser keeps storage per address.
+  browser keeps storage per address. The player fetches it from the old portal (above) while
+  that still runs, or uses the rescue words.
